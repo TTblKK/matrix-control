@@ -21,6 +21,9 @@ textarea{width:100%;resize:vertical}.grid{display:grid;grid-template-columns:1fr
 <label class="row">Яркость <span id="brightnessLabel">50%</span></label><input id="brightness" type="range" min="0" max="100" value="50"><button class="full" data-command="brightness">Применить яркость</button>
 <label class="row">Скорость <span id="speedLabel">5/10</span></label><input id="speed" type="range" min="1" max="10" value="5"><button class="full" data-command="speed">Применить скорость</button></section>
 <section><h2>Бегущая строка</h2><textarea id="message" rows="3" maxlength="120" placeholder="Сообщение"></textarea><div class="row"><label for="color">Цвет</label><input type="color" id="color" value="#ff5b87"></div><button class="primary full" data-command="text">Отправить</button></section>
+<section><h2>Обновление прошивки</h2>
+<p class="muted">Загрузи зашифрованный пакет .mota на сайт перед установкой. Не отключай питание.</p>
+<div class="row"><input class="full" id="ota" placeholder="Например, 0.7.3"><button data-command="ota">Установить</button></div></section>
 <p id="info" role="status"></p><p class="muted" id="version"></p><button id="logout" class="full">Выйти</button>
 </div></main><script>
 const byId=id=>document.getElementById(id);
@@ -30,7 +33,7 @@ const ctx=byId('canvas').getContext('2d');
 const buttons=[...document.querySelectorAll('[data-command]')];
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 let credentials=null, socket=null, subscribed=false, connected=false, online=false;
-let lastSeen=0, lastEffect=0, initialized=false, pending=null, lastPublish=0;
+let lastSeen=0, lastEffect=0, initialized=false, pending=null, lastPublish=0, currentVersion="";
 let retryTimer=null, pingTimer=null, connectTimer=null, receiveBuffer=new Uint8Array(0);
 
 // MQTT 3.1.1, clean session, QoS 0. No external JS and no credential storage.
@@ -46,18 +49,23 @@ function draw(frame){if(!/^[a-f0-9]{1536}$/.test(frame||''))return;ctx.fillStyle
 function labels(){byId('brightnessLabel').textContent=byId('brightness').value+'%';byId('speedLabel').textContent=byId('speed').value+'/10';}
 byId('brightness').oninput=labels;byId('speed').oninput=labels;
 function render(s){
-  if(!s.online){online=false;status('ESP32 не в сети');enable();return;}
+  if(!s.online){online=false;status(s.ota==='installing'?'Обновление '+s.target+'…':'ESP32 не в сети');enable();return;}
   if(!Number.isFinite(s.seen)||Math.abs(Date.now()/1000-s.seen)>20)return;
   lastSeen=Date.now();online=true;status('На связи',true);
   byId('active').textContent=effects.find(e=>e[0]===s.effect)?.[1]||'—';
   byId('fps').textContent=Number.isFinite(s.fps)?s.fps.toFixed(1)+' FPS ESP32':'—';
   byId('version').textContent=s.version?'Прошивка '+s.version:'';
+  currentVersion=s.version||'';
+  if(pending?.kind==='ota'){
+    if(s.version===pending.target){byId('info').textContent='Обновление установлено: '+s.version;pending=null;}
+    else if(s.otaError===pending.id){byId('info').textContent='Обновление не удалось. Старая прошивка сохранена.';pending=null;}
+  }
   if(s.effect!==3&&Number.isInteger(s.effect))lastEffect=s.effect;
   draw(s.frame);
   if(!initialized&&Number.isInteger(s.effect)){
     byId('effect').value=s.effect;byId('brightness').value=s.brightness;byId('speed').value=s.speed;labels();initialized=true;
   }
-  if(pending&&s.ack===pending.id){
+  if(pending&&pending.kind!=='ota'&&s.ack===pending.id){
     byId('info').textContent=s.result==='ok'?'Команда выполнена.':'ESP32 отклонила команду.';pending=null;
   }
   enable();
@@ -151,14 +159,20 @@ for(const button of buttons)button.onclick=()=>{
     if(!text.trim()||[...text].length>120||bytes.length>480||text.includes('\0')){byId('info').textContent='Введи от 1 до 120 символов.';return;}
     value=byId('color').value.slice(1)+':'+Array.from(bytes,v=>v.toString(16).padStart(2,'0')).join('');
   }
+  if(kind==='ota'){
+    value=byId('ota').value.trim();
+    const versionCode=v=>{if(!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v))return -1;const a=v.split('.').map(Number);return a.some(n=>n>255)?-1:a[0]*65536+a[1]*256+a[2];};
+    if(versionCode(value)<=versionCode(currentVersion)||versionCode(value)<0){byId('info').textContent='Нужна новая версия выше текущей.';return;}
+    if(!confirm('Установить прошивку '+value+'? Не выключай питание ESP32.'))return;
+  }
   const id=uuid(), epoch=Math.floor(Date.now()/1000);
   try{
     send(0x30,concat(field(credentials.user+'/matrix/command'),encoder.encode([id,kind,epoch,value].join('\n'))));
-    lastPublish=Date.now();pending={id,when:Date.now()};byId('info').textContent='Ожидаем подтверждение ESP32…';enable();
+    lastPublish=Date.now();pending={id,when:Date.now(),kind,target:kind==='ota'?value:null};byId('info').textContent=kind==='ota'?'Ожидаем обновление и перезагрузку…':'Ожидаем подтверждение ESP32…';enable();
   }catch{byId('info').textContent='Не удалось отправить команду.';}
 };
 setInterval(()=>{
   if(online&&Date.now()-lastSeen>12000){online=false;status('ESP32 не в сети');enable();}
-  if(pending&&Date.now()-pending.when>20000){pending=null;byId('info').textContent='Нет подтверждения от ESP32.';enable();}
+  if(pending&&Date.now()-pending.when>(pending.kind==='ota'?240000:20000)){pending=null;byId('info').textContent='Нет подтверждения от ESP32.';enable();}
 },1000);
 </script></body></html>
