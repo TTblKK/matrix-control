@@ -1,39 +1,29 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matrix Control</title><style>
+<title>Matrix Control — Бегущая строка</title><style>
 :root{color-scheme:dark;--bg:#141418;--panel:#202027;--accent:#ff8bab;--muted:#a9a9b5}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f5f7;font:15px system-ui,sans-serif}
 main{max-width:540px;margin:auto;padding:20px 16px 40px}h1{font-size:23px;margin:0}h2{font-size:16px;margin:0 0 12px}
 header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}section{padding:16px;background:var(--panel);border-radius:16px;margin:12px 0}
 [hidden]{display:none!important}.muted{color:var(--muted);font-size:13px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
-input,select,textarea,button{font:inherit;color:inherit;background:#303038;border:1px solid #44444f;border-radius:10px;padding:12px;min-width:0}
-input[type=range]{padding:0;accent-color:var(--accent);width:100%}input[type=color]{height:46px;padding:4px;width:70px}
+input,textarea,button{font:inherit;color:inherit;background:#303038;border:1px solid #44444f;border-radius:10px;padding:12px;min-width:0}
+input[type=color]{height:46px;padding:4px;width:70px}
 button{cursor:pointer}button:disabled{opacity:.5;cursor:default}button.primary{background:var(--accent);color:#25151c;font-weight:700;border:0}
-.full{width:100%}canvas{width:min(100%,290px);aspect-ratio:1;display:block;margin:auto;background:#111114;border-radius:12px}
-textarea{width:100%;resize:vertical}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.status{font-size:13px;color:var(--muted)}
+.full{width:100%}
+textarea{width:100%;resize:vertical}.status{font-size:13px;color:var(--muted)}
 .online{color:#8edab5}p{margin:10px 0;overflow-wrap:anywhere}
 </style></head><body><main>
 <header><h1>Matrix Control</h1><span id="status" class="status">Вход</span></header>
-<section id="login"><h2>Удалённый доступ</h2><form id="loginForm"><p><input class="full" id="user" placeholder="Логин MQTT (user_...)" required autocomplete="username"></p><input class="full" id="token" type="password" placeholder="Пароль MQTT" required autocomplete="current-password"><p><input class="full" id="endpoint" value="wss://srv2.clusterfly.ru:9994/mqtt" type="text" aria-label="Адрес брокера WSS" required></p><p><button class="primary full">Войти</button></p></form><p id="loginMessage" class="muted"></p></section>
+<section id="login"><h2>Удалённый доступ</h2><form id="loginForm"><p><input class="full" id="user" placeholder="Логин MQTT (user_...)" required autocomplete="username"></p><input class="full" id="token" type="password" placeholder="Пароль MQTT" required autocomplete="current-password"><p><input class="full" id="endpoint" value="wss://srv2.clusterfly.ru:9994/mqtt" type="text" aria-label="Адрес брокера WSS" required></p><p><button class="primary full">Войти</button></p></form><p id="loginMessage" class="muted" role="status"></p></section>
 <div id="controls" hidden>
-<section><canvas id="canvas" width="320" height="320"></canvas><div class="row"><strong id="active">—</strong><span id="fps" class="muted">—</span></div><p class="muted">Снимок обновляется примерно раз в 2,5 секунды.</p></section>
-<section><h2>Эффект</h2><div class="row"><select id="effect" class="full"></select><button data-command="effect">Показать</button></div><div class="grid"><button data-command="off">Выключить</button><button data-command="on">Включить</button></div>
-<label class="row">Яркость <span id="brightnessLabel">50%</span></label><input id="brightness" type="range" min="0" max="100" value="50"><button class="full" data-command="brightness">Применить яркость</button>
-<label class="row">Скорость <span id="speedLabel">5/10</span></label><input id="speed" type="range" min="1" max="10" value="5"><button class="full" data-command="speed">Применить скорость</button></section>
-<section><h2>Бегущая строка</h2><textarea id="message" rows="3" maxlength="120" placeholder="Сообщение"></textarea><div class="row"><label for="color">Цвет</label><input type="color" id="color" value="#ff5b87"></div><button class="primary full" data-command="text">Отправить</button></section>
-<section><h2>Обновление прошивки</h2>
-<p class="muted">Загрузи зашифрованный пакет .mota на сайт перед установкой. Не отключай питание.</p>
-<div class="row"><input class="full" id="ota" placeholder="Например, 0.7.3"><button data-command="ota">Установить</button></div></section>
-<p id="info" role="status"></p><p class="muted" id="version"></p><button id="logout" class="full">Выйти</button>
+<section><h2>Бегущая строка</h2><textarea id="message" rows="4" maxlength="120" aria-label="Сообщение бегущей строки" placeholder="Введи сообщение"></textarea><div class="row"><label for="color">Цвет</label><input type="color" id="color" value="#ff5b87"></div><button class="primary full" id="sendText" data-command="text" disabled>Отправить</button></section>
+<p id="info" role="status"></p><button id="logout" class="full">Выйти</button>
 </div></main><script>
 const byId=id=>document.getElementById(id);
-const effects=[[0,'Горящее сердце'],[1,'Тихий снег'],[2,'Радуга'],[3,'Выключить'],[4,'Зимний домик'],[5,'Новогодняя ёлка'],[6,'Северное сияние'],[7,'Снеговик'],[8,'Метель'],[9,'Ледяное сердце'],[10,'Два сердца'],[11,'Роза'],[13,'Дождь из сердечек'],[14,'Камин'],[15,'Звёздное небо'],[16,'Дождь за окном'],[17,'Лавовая лампа'],[18,'Бегущая строка'],[19,'Часы']];
-for(const [id,name] of effects){const option=document.createElement('option');option.value=id;option.textContent=name;byId('effect').append(option);}
-const ctx=byId('canvas').getContext('2d');
-const buttons=[...document.querySelectorAll('[data-command]')];
+const sendText=byId('sendText');
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 let credentials=null, socket=null, subscribed=false, connected=false, online=false;
-let lastSeen=0, lastEffect=0, initialized=false, pending=null, lastPublish=0, currentVersion="";
+let lastSeen=0, pending=null, lastPublish=0;
 let retryTimer=null, pingTimer=null, connectTimer=null, receiveBuffer=new Uint8Array(0);
 
 // MQTT 3.1.1, clean session, QoS 0. No external JS and no credential storage.
@@ -44,29 +34,13 @@ function randomId(){return Array.from(crypto.getRandomValues(new Uint8Array(8)),
 function uuid(){const h=randomId()+randomId();return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);}
 function send(type,body=new Uint8Array(0)){if(socket?.readyState!==WebSocket.OPEN)throw Error('offline');socket.send(packet(type,body));}
 function status(text,ok=false){byId('status').textContent=text;byId('status').classList.toggle('online',ok);}
-function enable(){for(const b of buttons)b.disabled=!online||!subscribed||!!pending;}
-function draw(frame){if(!/^[a-f0-9]{1536}$/.test(frame||''))return;ctx.fillStyle='#111114';ctx.fillRect(0,0,320,320);for(let i=0;i<256;i++){const c=frame.slice(i*6,i*6+6);ctx.fillStyle=c==='000000'?'#222229':'#'+c;ctx.fillRect(i%16*20+2,Math.floor(i/16)*20+2,16,16);}}
-function labels(){byId('brightnessLabel').textContent=byId('brightness').value+'%';byId('speedLabel').textContent=byId('speed').value+'/10';}
-byId('brightness').oninput=labels;byId('speed').oninput=labels;
+function enable(){sendText.disabled=!online||!subscribed||!!pending;}
 function render(s){
-  if(!s.online){online=false;status(s.ota==='installing'?'Обновление '+s.target+'…':'ESP32 не в сети');enable();return;}
+  if(!s.online){online=false;status('ESP32 не в сети');enable();return;}
   if(!Number.isFinite(s.seen)||Math.abs(Date.now()/1000-s.seen)>20)return;
   lastSeen=Date.now();online=true;status('На связи',true);
-  byId('active').textContent=effects.find(e=>e[0]===s.effect)?.[1]||'—';
-  byId('fps').textContent=Number.isFinite(s.fps)?s.fps.toFixed(1)+' FPS ESP32':'—';
-  byId('version').textContent=s.version?'Прошивка '+s.version:'';
-  currentVersion=s.version||'';
-  if(pending?.kind==='ota'){
-    if(s.version===pending.target){byId('info').textContent='Обновление установлено: '+s.version;pending=null;}
-    else if(s.otaError===pending.id){byId('info').textContent='Обновление не удалось. Старая прошивка сохранена.';pending=null;}
-  }
-  if(s.effect!==3&&Number.isInteger(s.effect))lastEffect=s.effect;
-  draw(s.frame);
-  if(!initialized&&Number.isInteger(s.effect)){
-    byId('effect').value=s.effect;byId('brightness').value=s.brightness;byId('speed').value=s.speed;labels();initialized=true;
-  }
-  if(pending&&pending.kind!=='ota'&&s.ack===pending.id){
-    byId('info').textContent=s.result==='ok'?'Команда выполнена.':'ESP32 отклонила команду.';pending=null;
+  if(pending&&s.ack===pending.id){
+    byId('info').textContent=s.result==='ok'?'Бегущая строка отправлена.':'ESP32 отклонила команду.';pending=null;
   }
   enable();
 }
@@ -147,32 +121,28 @@ byId('loginForm').onsubmit=e=>{
 byId('logout').onclick=()=>{
   credentials=null;clearTimeout(retryTimer);clearTimeout(connectTimer);clearInterval(pingTimer);
   if(socket){try{if(connected)send(0xe0);}catch{}const previous=socket;socket=null;previous.close();}
-  online=false;connected=false;subscribed=false;pending=null;initialized=false;lastSeen=0;
+  online=false;connected=false;subscribed=false;pending=null;lastSeen=0;lastPublish=0;
+  byId('info').textContent='';byId('message').value='';
   byId('controls').hidden=true;byId('login').hidden=false;byId('token').value='';status('Вход');enable();
 };
-for(const button of buttons)button.onclick=()=>{
+sendText.onclick=()=>{
   if(!online||pending||!subscribed||Date.now()-lastPublish<1200)return;
-  let kind=button.dataset.command,value=String(byId(kind)?.value);
-  if(kind==='off'||kind==='on'){value=String(kind==='off'?3:lastEffect);kind='effect';}
-  if(kind==='text'){
-    const text=byId('message').value,bytes=encoder.encode(text);
-    if(!text.trim()||[...text].length>120||bytes.length>480||text.includes('\0')){byId('info').textContent='Введи от 1 до 120 символов.';return;}
-    value=byId('color').value.slice(1)+':'+Array.from(bytes,v=>v.toString(16).padStart(2,'0')).join('');
+  const text=byId('message').value,bytes=encoder.encode(text);
+  if(!text.trim()||[...text].length>120||bytes.length>480||text.includes('\0')){
+    byId('info').textContent='Введи от 1 до 120 символов.';return;
   }
-  if(kind==='ota'){
-    value=byId('ota').value.trim();
-    const versionCode=v=>{if(!/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v))return -1;const a=v.split('.').map(Number);return a.some(n=>n>255)?-1:a[0]*65536+a[1]*256+a[2];};
-    if(versionCode(value)<=versionCode(currentVersion)||versionCode(value)<0){byId('info').textContent='Нужна новая версия выше текущей.';return;}
-    if(!confirm('Установить прошивку '+value+'? Не выключай питание ESP32.'))return;
-  }
+  const color=byId('color').value.slice(1);
+  if(!/^[a-fA-F0-9]{6}$/.test(color)){byId('info').textContent='Выбери цвет текста.';return;}
+  const value=color+':'+Array.from(bytes,v=>v.toString(16).padStart(2,'0')).join('');
   const id=uuid(), epoch=Math.floor(Date.now()/1000);
   try{
-    send(0x30,concat(field(credentials.user+'/matrix/command'),encoder.encode([id,kind,epoch,value].join('\n'))));
-    lastPublish=Date.now();pending={id,when:Date.now(),kind,target:kind==='ota'?value:null};byId('info').textContent=kind==='ota'?'Ожидаем обновление и перезагрузку…':'Ожидаем подтверждение ESP32…';enable();
-  }catch{byId('info').textContent='Не удалось отправить команду.';}
+    send(0x30,concat(field(credentials.user+'/matrix/command'),encoder.encode([id,'text',epoch,value].join('\n'))));
+    lastPublish=Date.now();pending={id,when:Date.now()};
+    byId('info').textContent='Ожидаем подтверждение ESP32…';enable();
+  }catch{byId('info').textContent='Не удалось отправить строку.';}
 };
 setInterval(()=>{
   if(online&&Date.now()-lastSeen>12000){online=false;status('ESP32 не в сети');enable();}
-  if(pending&&Date.now()-pending.when>(pending.kind==='ota'?240000:20000)){pending=null;byId('info').textContent='Нет подтверждения от ESP32.';enable();}
+  if(pending&&Date.now()-pending.when>20000){pending=null;byId('info').textContent='Нет подтверждения от ESP32.';enable();}
 },1000);
 </script></body></html>
